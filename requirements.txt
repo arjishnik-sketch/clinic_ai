@@ -1,0 +1,30 @@
+# Core API
+fastapi>=0.111.0
+uvicorn[standard]>=0.29.0
+python-multipart>=0.0.9
+
+# STT — Whisper (local)
+openai-whisper>=20231117
+
+# LLM — Qwen via Ollama HTTP (no heavy ML deps)
+httpx>=0.27.0
+
+# TTS — Piper (install binary separately; see models/piper/README.md)
+# piper-tts>=1.2.0   # uncomment if using pip-installed piper
+
+# Database
+aiosqlite>=0.20.0
+
+# Scheduler
+apscheduler>=3.10.4
+
+# Utilities
+pydantic>=2.7.0
+pydantic-settings>=2.2.1
+python-dotenv>=1.0.1
+loguru>=0.7.2
+pyyaml>=6.0.1
+
+# Tests
+pytest>=8.0.0
+pytest-asyncio>=0.23.0

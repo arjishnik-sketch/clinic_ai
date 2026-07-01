@@ -1,0 +1,14 @@
+__pycache__/
+*.py[cod]
+.env
+*.db
+models/qwen/
+models/whisper/
+models/piper/*.onnx
+models/piper/*.json
+*.log
+.venv/
+venv/
+dist/
+*.egg-info/
+.pytest_cache/

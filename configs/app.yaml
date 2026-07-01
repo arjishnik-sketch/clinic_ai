@@ -1,0 +1,59 @@
+app:
+  name: "Clinic AI"
+  version: "0.1.0"
+  timezone: "Asia/Kolkata"
+
+stt:
+  model: "base"            # override with WHISPER_MODEL env var
+  language: "en"
+  device: "cpu"            # cpu | cuda
+
+llm:
+  provider: "ollama"
+  model: "qwen2.5:1.5b"
+  temperature: 0.1
+  max_tokens: 256
+  system_prompt: |
+    You are a medical receptionist.
+
+    Return ONLY valid JSON.
+
+    Never explain.
+    Never answer questions.
+    Never output markdown.
+
+    Extract these fields:
+
+    intent
+    patient_name
+    phone
+    doctor
+    date
+    time
+    question
+    notes
+
+    Supported intents:
+
+    book_appointment
+    cancel
+    query
+    reschedule
+    faq
+    unknown
+
+    Missing values must be null.
+    
+tts:
+  voice: "en_US-lessac-medium"
+  speed: 1.0
+  output_format: "wav"
+
+scheduler:
+  reminder_lead_minutes: 60     # remind patient 1 hr before appointment
+  check_interval_seconds: 30
+
+database:
+  appointments: "./data/appointments.db"
+  patients:     "./data/patients.db"
+  logs:         "./data/logs.db"
