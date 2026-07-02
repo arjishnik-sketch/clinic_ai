@@ -1,9 +1,8 @@
 import pytest
 
-from app.stt.transcriber import Transcriber
-from app.llm.qwen_client import QwenClient
-from app.actions.intent_router import handle_intent
 from app.database.migrations import run_migrations
+from app.engine import IntentEngine
+from app.stt.transcriber import Transcriber
 
 
 @pytest.mark.asyncio
@@ -11,19 +10,23 @@ async def test_voice_pipeline():
 
     await run_migrations()
 
-    transcript = (
-        "Book an appointment for Arjish "
-        "with Dr Patil tomorrow at 4 PM"
+    transcriber = Transcriber()
+
+    transcript = transcriber.transcribe(
+        "tests/audio/booking.wav"
     )
 
-    client = QwenClient()
+    print("\n================ TRANSCRIPT ================")
+    print(transcript)
 
-    intent = await client.extract_intent(
+    engine = IntentEngine()
+
+    result = await engine.process_text(
         transcript
     )
 
-    response = await handle_intent(
-        intent
-    )
+    print("\n================ RESULT ====================")
+    print(result)
 
-    assert response is not None
+    assert result is not None
+    assert "status" in result

@@ -1,14 +1,29 @@
-__pycache__/
-*.py[cod]
-.env
-*.db
 models/qwen/
 models/whisper/
 models/piper/*.onnx
 models/piper/*.json
-*.log
+
 .venv/
 venv/
 dist/
 *.egg-info/
+
+
+# SQLite
+*.db
+*.db-shm
+*.db-wal
+
+# Python
+__pycache__/
+*.pyc
 .pytest_cache/
+
+# Environment
+.env
+
+# VS Code
+.vscode/
+
+# Logs
+*.log

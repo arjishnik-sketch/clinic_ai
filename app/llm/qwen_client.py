@@ -12,7 +12,7 @@ import json
 import httpx
 from loguru import logger
 from app.config import settings
-
+from datetime import date
 
 class QwenClient:
     def __init__(self):
@@ -70,67 +70,68 @@ class QwenClient:
 
     async def extract_intent(self, transcript: str) -> dict:
         """
-        Ask Qwen to parse a clinic voice transcript into structured JSON.
+        Ask Qwen to identify ONLY the user's intent.
 
-        Returns a dict with keys:
-          intent       : "book_appointment" | "cancel" | "query" | "unknown"
-          patient_name : str | null
-          date         : "YYYY-MM-DD" | null
-          time         : "HH:MM" | null
-          doctor       : str | null
-          notes        : str | null
+        All deterministic fields (doctor, phone, date, time)
+        are extracted by the parser pipeline.
+
+        Returns:
+            intent       : "book_appointment" | "cancel" | "query" |
+                        "faq" | "reschedule" | "unknown"
+            patient_name : str | null
+            question     : str | null
+            notes        : str | null
         """
-##
-        
+
         system = (
-            "You are a medical receptionist.\n"
+            "You are an AI medical receptionist.\n"
+            "\n"
+            "Your ONLY responsibility is to determine the user's intent.\n"
+            "\n"
+            "Another system has ALREADY extracted:\n"
+            "- doctor\n"
+            "- phone\n"
+            "- date\n"
+            "- time\n"
+            "\n"
+            "DO NOT guess or return those fields.\n"
             "\n"
             "Return ONLY valid JSON.\n"
-            "No markdown.\n"
-            "No explanations.\n"
             "\n"
-            "Extract these fields:\n"
-            "intent,\n"
-            "patient_name,\n"
-            "phone,\n"
-            "doctor,\n"
-            "date,\n"
-            "time,\n"
-            "question,\n"
-            "notes\n"
+            "Schema:\n"
+            "{\n"
+            '  "intent": "...",\n'
+            '  "patient_name": "...",\n'
+            '  "question": null,\n'
+            '  "notes": null\n'
+            "}\n"
             "\n"
             "intent must be one of:\n"
-            "book_appointment\n"
-            "cancel\n"
-            "query\n"
-            "reschedule\n"
-            "faq\n"
-            "unknown\n"
+            "- book_appointment\n"
+            "- cancel\n"
+            "- query\n"
+            "- faq\n"
+            "- reschedule\n"
+            "- unknown\n"
             "\n"
             "Missing values must be null.\n"
-            "Today's date is {{today}}.\n"
-            "\n"
-            "Convert relative dates like:\n"
-            "- today\n"
-            "- tomorrow\n"
-            "- next Monday\n"
-            "\n"
-            "into YYYY-MM-DD.\n"
-            "\n"
-            "Convert times into 24-hour HH:MM format.\n"
-            "\n"
             "Output JSON only."
         )
 
-##
-        
-        raw = await self.chat(user_message=transcript, system=system)
+        raw = await self.chat(
+            user_message=transcript,
+            system=system,
+        )
 
-        # Strip accidental markdown code fences
         raw = raw.strip().strip("```json").strip("```").strip()
 
         try:
             return json.loads(raw)
         except json.JSONDecodeError:
             logger.warning(f"LLM returned non-JSON: {raw[:200]}")
-            return {"intent": "unknown", "raw": raw}
+            return {
+                "intent": "unknown",
+                "patient_name": None,
+                "question": None,
+                "notes": raw,
+            }
