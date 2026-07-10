@@ -1,4 +1,5 @@
 from app.brain.workflow import Workflow
+from app.brain.skill_router import SkillRouter
 
 
 class ReceptionistBrain:
@@ -7,7 +8,12 @@ class ReceptionistBrain:
 
         self.workflow = Workflow.IDLE
 
-    def set_workflow(self, workflow: Workflow):
+        self.router = SkillRouter()
+
+    def set_workflow(
+        self,
+        workflow: Workflow,
+    ):
 
         self.workflow = workflow
 
@@ -22,3 +28,10 @@ class ReceptionistBrain:
     def is_booking(self):
 
         return self.workflow == Workflow.BOOKING
+
+    def choose_skill(
+        self,
+        intent: dict,
+    ):
+
+        return self.router.get_skill(intent)
