@@ -6,6 +6,7 @@ from tkinter.scrolledtext import ScrolledText
 from app.audio import MicrophoneRecorder
 from app.engine import IntentEngine
 from app.stt.transcriber import Transcriber
+from app.tts.piper import PiperTTS
 
 
 class ClinicWindow:
@@ -24,6 +25,8 @@ class ClinicWindow:
         self.recorder = MicrophoneRecorder()
         self.transcriber = Transcriber()
         self.engine = IntentEngine()
+        self.tts = PiperTTS()
+
 
         button_frame = tk.Frame(self.root)
 
@@ -157,7 +160,7 @@ class ClinicWindow:
             self.disable_button,
         )
 
-        audio = self.recorder.record(10)
+        audio = self.recorder.record_until_silence()
         
         self.root.after(
             0,
@@ -214,6 +217,12 @@ class ClinicWindow:
             0,
             lambda: self.update_reply(reply)
         )
+
+        threading.Thread(
+            target=self.tts.speak,
+            args=(reply,),
+            daemon=True,
+        ).start()
 
         self.root.after(
             0,

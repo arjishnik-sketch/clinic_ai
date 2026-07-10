@@ -18,6 +18,7 @@ Intent Router
 
 from app.context import build_context
 from app.conversation import ConversationManager
+from app.conversation import ConversationSession
 from app.llm.qwen_client import QwenClient
 from app.actions.intent_router import handle_intent
 
@@ -28,6 +29,7 @@ class IntentEngine:
 
         self.llm = QwenClient()
         self.manager = ConversationManager()
+        self.session = ConversationSession()
 
     async def process_text(self, transcript: str):
 
@@ -42,6 +44,10 @@ class IntentEngine:
         intent = await self.llm.extract_intent(
             context["clean_transcript"]
         )
+
+        self.session.update(intent)
+
+        intent = self.session.get()
 
         # -----------------------------
         # Fill missing fields using
@@ -67,15 +73,21 @@ class IntentEngine:
         # -----------------------------
         # Missing information?
         # -----------------------------
-        question = self.manager.next_question()
+        missing = self.session.missing_fields()
 
-        if question:
-            return {
-                "status": "needs_information",
-                "question": question,
-                "intent": intent,
+        if missing:
+
+            questions = {
+                "doctor": "Which doctor would you like to see?",
+                "date": "Which day would you like to come?",
+                "time": "What time would you prefer?",
             }
 
+            return {
+                "status": "needs_information",
+                "question": questions[missing[0]],
+                "intent": intent,
+            }
         # -----------------------------
         # Execute booking/query/etc
         # -----------------------------
