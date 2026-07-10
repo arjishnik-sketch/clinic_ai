@@ -1,11 +1,13 @@
 from pathlib import Path
-
 import wave
 import winsound
+
 from piper.voice import PiperVoice
 
+from app.voice.engine import VoiceEngine
 
-class PiperTTS:
+
+class PiperTTS(VoiceEngine):
 
     def __init__(self):
 
@@ -22,22 +24,40 @@ class PiperTTS:
             config_path=config,
         )
 
-    def speak(self, text: str):
+        self.output_file = Path("temp.wav")
+        self._speaking = False
 
-        output = Path("temp.wav")
+    def speak(self, text: str) -> None:
 
-        with wave.open(str(output), "wb") as wav_file:
+        self._speaking = True
+
+        with wave.open(str(self.output_file), "wb") as wav_file:
 
             self.voice.synthesize_wav(
                 text,
                 wav_file,
             )
 
-        print("Generated:", output.resolve())
-        print("Size:", output.stat().st_size, "bytes")
-
         winsound.PlaySound(
-            str(output),
+            str(self.output_file),
             winsound.SND_FILENAME,
         )
 
+        self._speaking = False
+
+    def stop(self) -> None:
+
+        winsound.PlaySound(
+            None,
+            winsound.SND_PURGE,
+        )
+
+        self._speaking = False
+
+    def is_speaking(self) -> bool:
+
+        return self._speaking
+
+    def get_name(self) -> str:
+
+        return "Piper"

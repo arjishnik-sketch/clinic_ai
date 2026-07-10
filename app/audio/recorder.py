@@ -1,17 +1,27 @@
 """
-Simple microphone recorder.
+AI Clinic OS
+Continuous Audio Recorder
 
-Records audio from the default microphone and
-returns raw WAV bytes.
+Version 2
+
+This recorder continuously captures microphone audio using
+InputStream instead of repeatedly calling sd.rec().
+
+Public API remains compatible with the existing GUI.
+
+Future:
+- Silero VAD
+- Streaming STT
+- Telephony
 """
 
 import io
+import queue
+import time
 import wave
 
-import time
-
-import sounddevice as sd
 import numpy as np
+import sounddevice as sd
 
 
 class MicrophoneRecorder:
@@ -22,13 +32,80 @@ class MicrophoneRecorder:
         channels=1,
         dtype="int16",
     ):
+
         self.samplerate = samplerate
         self.channels = channels
         self.dtype = dtype
 
-    def record(self, seconds=5):
+        self.audio_queue = queue.Queue()
 
-        print(f"\n🎤 Listening for {seconds} seconds...\n")
+        self.is_recording = False
+
+    ####################################################################
+    # Stream Callback
+    ####################################################################
+
+    def _callback(
+        self,
+        indata,
+        frames,
+        time_info,
+        status,
+    ):
+
+        if status:
+            print(status)
+
+        if self.is_recording:
+
+            self.audio_queue.put(indata.copy())
+
+    ####################################################################
+    # Utilities
+    ####################################################################
+
+    def _calculate_volume(
+        self,
+        audio,
+    ):
+
+        return float(np.abs(audio).mean())
+
+    def _to_wav_bytes(
+        self,
+        audio,
+    ):
+
+        wav_buffer = io.BytesIO()
+
+        with wave.open(wav_buffer, "wb") as wav:
+
+            wav.setnchannels(self.channels)
+
+            wav.setsampwidth(
+                np.dtype(self.dtype).itemsize
+            )
+
+            wav.setframerate(
+                self.samplerate
+            )
+
+            wav.writeframes(
+                audio.astype(self.dtype).tobytes()
+            )
+
+        return wav_buffer.getvalue()
+
+    ####################################################################
+    # Fixed Length Recording
+    ####################################################################
+
+    def record(
+        self,
+        seconds=5,
+    ):
+
+        print(f"\n🎤 Recording for {seconds} seconds...\n")
 
         recording = sd.rec(
             int(seconds * self.samplerate),
@@ -41,87 +118,120 @@ class MicrophoneRecorder:
 
         print("✅ Recording complete.\n")
 
-        wav_buffer = io.BytesIO()
+        return self._to_wav_bytes(recording)
 
-        with wave.open(wav_buffer, "wb") as wav:
+    ####################################################################
+    # Continuous Recording
+    ####################################################################
 
-            wav.setnchannels(self.channels)
-            wav.setsampwidth(np.dtype(self.dtype).itemsize)
-            wav.setframerate(self.samplerate)
-
-            wav.writeframes(recording.tobytes())
-
-        return wav_buffer.getvalue()
-    
     def record_until_silence(
+
         self,
-        threshold=300,
-        silence_duration=1.5,
+
+        threshold=250,
+
+        silence_duration=1.2,
+
+        min_speech_duration=0.5,
+
         max_duration=30,
+
     ):
 
         print("\n🎤 Listening...\n")
 
-        chunk_duration = 0.25  # seconds
-        chunk_size = int(chunk_duration * self.samplerate)
+        self.is_recording = True
 
-        audio_chunks = []
+        speech_detected = False
 
         silence_start = None
 
         start_time = time.time()
 
-        while True:
+        collected_audio = []
 
-            chunk = sd.rec(
-                chunk_size,
-                samplerate=self.samplerate,
-                channels=self.channels,
-                dtype=self.dtype,
-            )
+        with sd.InputStream(
 
-            sd.wait()
+            samplerate=self.samplerate,
 
-            audio_chunks.append(chunk)
+            channels=self.channels,
 
-            volume = np.abs(chunk).mean()
+            dtype=self.dtype,
 
-            # User is speaking
-            if volume > threshold:
+            callback=self._callback,
 
-                silence_start = None
+        ):
 
-            else:
+            while True:
 
-                if silence_start is None:
+                try:
 
-                    silence_start = time.time()
+                    chunk = self.audio_queue.get(timeout=0.1)
 
-                elif time.time() - silence_start > silence_duration:
+                except queue.Empty:
 
-                    print("🛑 Silence detected.")
+                    continue
+
+                collected_audio.append(chunk)
+
+                volume = self._calculate_volume(chunk)
+
+                if volume > threshold:
+
+                    if not speech_detected:
+
+                        speech_detected = True
+
+                        print("🗣 Speech detected.")
+
+                    silence_start = None
+
+                else:
+
+                    if speech_detected:
+
+                        if silence_start is None:
+
+                            silence_start = time.time()
+
+                        elif time.time() - silence_start > silence_duration:
+
+                            print("🛑 End of speech.")
+
+                            break
+
+                if time.time() - start_time > max_duration:
+
+                    print("⏱ Maximum duration reached.")
+
                     break
 
-            if time.time() - start_time > max_duration:
+        self.is_recording = False
 
-                print("⏱ Maximum recording time reached.")
-                break
+        if len(collected_audio) == 0:
+
+            print("⚠ No audio captured.")
+
+            return b""
+
+        recording = np.concatenate(
+
+            collected_audio,
+
+            axis=0,
+
+        )
+
+        duration = len(recording) / self.samplerate
+
+        print(f"🎙 Recorded {duration:.2f} seconds")
+
+        if duration < min_speech_duration:
+
+            print("⚠ Recording too short.")
 
         print("✅ Recording complete.\n")
 
-        recording = np.concatenate(audio_chunks, axis=0)
-
-        wav_buffer = io.BytesIO()
-
-        with wave.open(wav_buffer, "wb") as wav:
-
-            wav.setnchannels(self.channels)
-            wav.setsampwidth(np.dtype(self.dtype).itemsize)
-            wav.setframerate(self.samplerate)
-
-            wav.writeframes(recording.tobytes())
-
-        return wav_buffer.getvalue()
-
-
-
+        return self._to_wav_bytes(recording)
+    
+    

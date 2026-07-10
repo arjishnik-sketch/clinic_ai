@@ -1,10 +1,4 @@
-"""
-Simple conversation manager.
-
-Later this will support multiple simultaneous calls.
-"""
-
-from .state import ConversationState
+from app.conversation.state import ConversationState
 
 
 class ConversationManager:
@@ -13,42 +7,29 @@ class ConversationManager:
 
         self.state = ConversationState()
 
-    def update(self, intent: dict):
+    def remember(self, role: str, text: str):
 
-        if intent.get("patient_name"):
-            self.state.patient_name = intent["patient_name"]
+        self.state.history.append(
+            {
+                "role": role,
+                "text": text,
+            }
+        )
 
-        if intent.get("phone"):
-            self.state.phone = intent["phone"]
+    def update(self, data: dict):
 
-        if intent.get("doctor"):
-            self.state.doctor = intent["doctor"]
+        for key, value in data.items():
 
-        if intent.get("date"):
-            self.state.date = intent["date"]
+            if hasattr(self.state, key):
 
-        if intent.get("time"):
-            self.state.time = intent["time"]
+                if value not in [None, "unknown", ""]:
 
-        if intent.get("intent"):
-            self.state.intent = intent["intent"]
+                    setattr(
+                        self.state,
+                        key,
+                        value,
+                    )
 
-    def next_question(self):
+    def reset(self):
 
-        if not self.state.doctor:
-            return "Which doctor would you like to see?"
-
-        if not self.state.date:
-            return "Which date would you prefer?"
-
-        if not self.state.time:
-            return "What time would you prefer?"
-
-        if not self.state.patient_name:
-            return "May I know your name?"
-
-        return None
-
-    def ready(self):
-
-        return self.state.is_booking_complete()
+        self.state.reset()

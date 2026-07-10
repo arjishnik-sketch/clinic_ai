@@ -1,22 +1,35 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 
 @dataclass
 class ConversationState:
 
-    patient_name: str | None = None
-    phone: str | None = None
-    doctor: str | None = None
-    date: str | None = None
-    time: str | None = None
-
     intent: str | None = None
 
-    def is_booking_complete(self):
+    patient_name: str | None = None
 
-        return all([
-            self.patient_name,
-            self.doctor,
-            self.date,
-            self.time,
-        ])
+    phone: str | None = None
+
+    doctor: str | None = None
+
+    date: str | None = None
+
+    time: str | None = None
+
+    notes: str | None = None
+
+    waiting_for: str | None = None
+
+    history: list = field(default_factory=list)
+
+    def reset(self):
+
+        self.intent = None
+        self.patient_name = None
+        self.phone = None
+        self.doctor = None
+        self.date = None
+        self.time = None
+        self.notes = None
+        self.waiting_for = None
+        self.history.clear()

@@ -21,6 +21,7 @@ from app.conversation import ConversationManager
 from app.conversation import ConversationSession
 from app.llm.qwen_client import QwenClient
 from app.actions.intent_router import handle_intent
+from app.brain import ReceptionistBrain, Workflow
 
 
 class IntentEngine:
@@ -30,6 +31,7 @@ class IntentEngine:
         self.llm = QwenClient()
         self.manager = ConversationManager()
         self.session = ConversationSession()
+        self.brain = ReceptionistBrain()
 
     async def process_text(self, transcript: str):
 
@@ -38,16 +40,145 @@ class IntentEngine:
         # -----------------------------
         context = build_context(transcript)
 
+        # --------------------------------------------------
+        # Fast-path continuation (No LLM)
+        # --------------------------------------------------
+
+        if self.brain.is_booking():
+
+            waiting = self.session.get_waiting()
+
+            if waiting:
+
+                value = context.get(waiting)
+
+                if value:
+
+                    intent = self.session.get()
+
+                    intent[waiting] = value
+
+                    self.session.update(
+                        {
+                            waiting: value
+                        }
+                    )
+
+                    self.session.clear_waiting()
+
+                    missing = self.session.missing_fields()
+
+                    if missing:
+
+                        field = missing[0]
+
+                        self.session.set_waiting(field)
+
+                        questions = {
+
+                            "doctor":
+                            "Which doctor would you like to see?",
+
+                            "date":
+                            "Which day would you like to come?",
+
+                            "time":
+                            "What time would you prefer?",
+
+                        }
+
+                        return {
+
+                            "status":
+                            "needs_information",
+
+                            "question":
+                            questions[field],
+
+                            "intent":
+                            intent,
+
+                        }
+
+                    self.brain.reset()
+
+                    skill = self.brain.choose_skill(intent)
+
+                    response = await skill.execute(intent)
+
+                    return {
+
+                        "status":
+                        "completed",
+
+                        "response":
+                        response,
+
+                        "intent":
+                        intent,
+
+                    }
+
+
         # -----------------------------
-        # Ask the LLM for intent only
+        # Conversation Memory
         # -----------------------------
-        intent = await self.llm.extract_intent(
-            context["clean_transcript"]
+
+        self.session.add_turn(
+            "user",
+            context["clean_transcript"],
         )
 
-        self.session.update(intent)
+        waiting_for = self.session.get_waiting()
 
-        intent = self.session.get()
+        if waiting_for:
+
+            intent = self.session.get().copy()
+
+            value = context.get(waiting_for)
+
+            if value:
+
+                intent[waiting_for] = value
+
+                self.session.update(
+                    {
+                        waiting_for: value,
+                    }
+                )
+
+                self.session.clear_waiting()
+
+            else:
+
+                llm_result = await self.llm.extract_intent(
+                    context["clean_transcript"]
+                )
+
+                value = llm_result.get(waiting_for)
+
+                if value:
+
+                    intent[waiting_for] = value
+
+                    self.session.update(
+                        {
+                            waiting_for: value,
+                        }
+                    )
+
+                    self.session.clear_waiting()
+
+        else:
+
+            intent = await self.llm.extract_intent(
+                context["clean_transcript"]
+            )
+
+            self.session.update(intent)
+
+            intent = self.session.get()
+
 
         # -----------------------------
         # Fill missing fields using
@@ -71,11 +202,25 @@ class IntentEngine:
         self.manager.update(intent)
 
         # -----------------------------
+        # Update active workflow
+        # -----------------------------
+
+        if intent.get("intent") == "book_appointment":
+
+            self.brain.set_workflow(
+                Workflow.BOOKING
+            )
+            
+        # -----------------------------
         # Missing information?
         # -----------------------------
         missing = self.session.missing_fields()
 
         if missing:
+
+            field = missing[0]
+
+            self.session.set_waiting(field)
 
             questions = {
                 "doctor": "Which doctor would you like to see?",
@@ -85,13 +230,19 @@ class IntentEngine:
 
             return {
                 "status": "needs_information",
-                "question": questions[missing[0]],
+                "question": questions[field],
                 "intent": intent,
             }
+            
         # -----------------------------
         # Execute booking/query/etc
         # -----------------------------
-        response = await handle_intent(intent)
+        
+        self.session.clear_waiting()
+        
+        skill = self.brain.choose_skill(intent)
+
+        response = await skill.execute(intent)
 
         return {
             "status": "completed",

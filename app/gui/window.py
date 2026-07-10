@@ -3,11 +3,7 @@ import threading
 import tkinter as tk
 from tkinter.scrolledtext import ScrolledText
 
-from app.audio import MicrophoneRecorder
-from app.engine import IntentEngine
-from app.stt.transcriber import Transcriber
-from app.tts.piper import PiperTTS
-
+from app.core import ServiceContainer
 
 class ClinicWindow:
 
@@ -22,12 +18,13 @@ class ClinicWindow:
 
         self.root.geometry("700x550")
 
-        self.recorder = MicrophoneRecorder()
-        self.transcriber = Transcriber()
-        self.engine = IntentEngine()
-        self.tts = PiperTTS()
-
-
+        self.services = ServiceContainer()
+        
+        self.recorder = self.services.audio
+        self.transcriber = self.services.stt
+        self.engine = self.services.intent
+        self.tts = self.services.voice
+        
         button_frame = tk.Frame(self.root)
 
         button_frame.pack(pady=10)
