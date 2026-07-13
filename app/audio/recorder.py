@@ -23,6 +23,11 @@ import wave
 import numpy as np
 import sounddevice as sd
 
+from collections import deque
+
+from app.audio.audio_stream import AudioStream
+from app.audio.vad_stream import SileroVAD
+
 
 class MicrophoneRecorder:
 
@@ -44,6 +49,106 @@ class MicrophoneRecorder:
     ####################################################################
     # Stream Callback
     ####################################################################
+
+    def record_stream(self):
+
+        stream = AudioStream()
+
+        vad = SileroVAD()
+
+        stream.start()
+
+        print("\n🎤 Waiting for speech...\n")
+
+        rolling = deque(maxlen=16000)
+
+        speech = []
+
+        speaking = False
+
+        silence_frames = 0
+
+        while True:
+
+            frame = stream.read()
+
+            rolling.extend(
+                frame.squeeze().tolist()
+            )
+
+            if len(rolling) < 16000:
+
+                continue
+
+            import numpy as np
+
+            audio = np.array(
+                rolling,
+                dtype=np.int16,
+            )
+
+            speech_detected = vad.is_speech(audio)
+
+            if speech_detected:
+
+                if not speaking:
+
+                    print("🟢 Speech started")
+
+                speaking = True
+
+                silence_frames = 0
+
+                speech.append(frame.copy())
+
+            elif speaking:
+
+                silence_frames += 1
+
+                speech.append(frame.copy())
+
+                if silence_frames > 20:
+
+                    print("🔴 Speech ended")
+
+                    break
+
+        stream.stop()
+
+        if not speech:
+
+            return None
+
+        recording = np.concatenate(
+            speech,
+            axis=0,
+        )
+
+        import io
+        import wave
+
+        wav_buffer = io.BytesIO()
+
+        with wave.open(wav_buffer, "wb") as wav:
+
+            wav.setnchannels(self.channels)
+
+            wav.setsampwidth(
+                np.dtype(self.dtype).itemsize
+            )
+
+            wav.setframerate(
+                self.samplerate
+            )
+
+            wav.writeframes(
+                recording.tobytes()
+            )
+
+        return wav_buffer.getvalue()
+
+
+
 
     def _callback(
         self,

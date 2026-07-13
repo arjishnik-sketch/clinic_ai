@@ -62,13 +62,15 @@ class ConversationSession:
 
     def missing_fields(self):
 
-        required = [
-            "intent",
-            "doctor",
-            "date",
-            "time",
-        ]
+        required = []
 
+        if self.intent.get("intent") == "book_appointment":
+
+            required = [
+                "doctor",
+                "date",
+                "time",
+            ]
         missing = []
 
         for field in required:

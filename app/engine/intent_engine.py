@@ -22,7 +22,7 @@ from app.conversation import ConversationSession
 from app.llm.qwen_client import QwenClient
 from app.actions.intent_router import handle_intent
 from app.brain import ReceptionistBrain, Workflow
-
+from app.nlp import EntityExtractor
 
 class IntentEngine:
 
@@ -32,13 +32,30 @@ class IntentEngine:
         self.manager = ConversationManager()
         self.session = ConversationSession()
         self.brain = ReceptionistBrain()
-
+        
+        self.entities = EntityExtractor()
+        
+        
     async def process_text(self, transcript: str):
 
         # -----------------------------
         # Build deterministic context
         # -----------------------------
         context = build_context(transcript)
+        
+        entities = self.entities.extract(
+            context["clean_transcript"]
+        )
+
+        if entities["greeting"]:
+
+            return {
+                "status": "completed",
+                "response": "Good day! How may I assist you today?",
+                "intent": {
+                    "intent": "greeting"
+                }
+            }
 
         # --------------------------------------------------
         # Fast-path continuation (No LLM)
@@ -54,8 +71,9 @@ class IntentEngine:
 
                 if value:
 
-                    intent = self.session.get()
-
+                    intent = self.session.get().copy()
+                    
+                    
                     intent[waiting] = value
 
                     self.session.update(
@@ -87,19 +105,17 @@ class IntentEngine:
 
                         }
 
+                        question = questions.get(
+                            field,
+                            "Could you please provide more information?"
+                        )
+
                         return {
-
-                            "status":
-                            "needs_information",
-
-                            "question":
-                            questions[field],
-
-                            "intent":
-                            intent,
-
+                            "status": "needs_information",
+                            "question": question,
+                            "intent": intent,
                         }
-
+                    
                     self.brain.reset()
 
                     skill = self.brain.choose_skill(intent)
@@ -184,8 +200,14 @@ class IntentEngine:
         # Fill missing fields using
         # deterministic parsers
         # -----------------------------
-        if context["doctor"]:
-            intent["doctor"] = context["doctor"]
+        doctor = (
+            context.get("doctor")
+            or entities.get("doctor")
+        )
+
+        if doctor:
+
+            intent["doctor"] = doctor
 
         if context["phone"]:
             intent["phone"] = context["phone"]
